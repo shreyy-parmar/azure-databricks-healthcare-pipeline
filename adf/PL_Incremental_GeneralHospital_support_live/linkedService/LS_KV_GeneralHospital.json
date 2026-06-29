@@ -1,0 +1,11 @@
+{
+    "name": "LS_KV_GeneralHospital",
+    "type": "Microsoft.DataFactory/factories/linkedservices",
+    "properties": {
+        "annotations": [],
+        "type": "AzureKeyVault",
+        "typeProperties": {
+            "baseUrl": "https://KV-General-Hospital.vault.azure.net/"
+        }
+    }
+}

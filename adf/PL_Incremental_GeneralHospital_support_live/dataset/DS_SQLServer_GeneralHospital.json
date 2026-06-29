@@ -1,0 +1,13 @@
+{
+    "name": "DS_SQLServer_GeneralHospital",
+    "properties": {
+        "linkedServiceName": {
+            "referenceName": "LS_Sql_GeneralHospital",
+            "type": "LinkedServiceReference"
+        },
+        "annotations": [],
+        "type": "SqlServerTable",
+        "schema": []
+    },
+    "type": "Microsoft.DataFactory/factories/datasets"
+}

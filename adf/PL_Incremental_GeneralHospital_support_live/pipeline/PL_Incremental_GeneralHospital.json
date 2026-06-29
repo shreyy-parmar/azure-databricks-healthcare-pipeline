@@ -1,0 +1,446 @@
+{
+    "name": "PL_Incremental_GeneralHospital",
+    "properties": {
+        "activities": [
+            {
+                "name": "Set_FolderPath",
+                "type": "SetVariable",
+                "dependsOn": [],
+                "policy": {
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "variableName": "folderPath",
+                    "value": {
+                        "value": "@formatDateTime(utcNow(), 'yy/MM/dd/HH/mm')",
+                        "type": "Expression"
+                    }
+                }
+            },
+            {
+                "name": "Lookup_Watermark",
+                "type": "Lookup",
+                "dependsOn": [
+                    {
+                        "activity": "Set_FolderPath",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "source": {
+                        "type": "SqlServerSource",
+                        "sqlReaderQuery": {
+                            "value": "SELECT * FROM watermark",
+                            "type": "Expression"
+                        },
+                        "queryTimeout": "02:00:00",
+                        "partitionOption": "None"
+                    },
+                    "dataset": {
+                        "referenceName": "DS_SQLServer_GeneralHospital",
+                        "type": "DatasetReference"
+                    },
+                    "firstRowOnly": false
+                }
+            },
+            {
+                "name": "ForEach_Tables",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "Lookup_Watermark",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('Lookup_Watermark').output.value",
+                        "type": "Expression"
+                    },
+                    "isSequential": true,
+                    "activities": [
+                        {
+                            "name": "Lookup_SourceData",
+                            "type": "Lookup",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "source": {
+                                    "type": "SqlServerSource",
+                                    "sqlReaderQuery": {
+                                        "value": "@if(equals(item().delta_column, null), concat('SELECT * FROM [', item().schema_name, '].[', item().table_name, ']'), concat('SELECT * FROM [', item().schema_name, '].[', item().table_name, '] WHERE TRY_CAST([', item().delta_column, '] AS DATETIME) > CAST(''', formatDateTime(item().last_loaded_value, 'yyyy-MM-dd HH:mm:ss'), ''' AS DATETIME)'))\n",
+                                        "type": "Expression"
+                                    },
+                                    "queryTimeout": "02:00:00",
+                                    "partitionOption": "None"
+                                },
+                                "dataset": {
+                                    "referenceName": "DS_SQLServer_GeneralHospital",
+                                    "type": "DatasetReference"
+                                },
+                                "firstRowOnly": false
+                            }
+                        },
+                        {
+                            "name": "Copy_SQL_To_ADLS",
+                            "type": "Copy",
+                            "dependsOn": [
+                                {
+                                    "activity": "Lookup_SourceData",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "source": {
+                                    "type": "SqlServerSource",
+                                    "sqlReaderQuery": {
+                                        "value": "@if(equals(item().delta_column, null), concat('SELECT * FROM [', item().schema_name, '].[', item().table_name, ']'), concat('SELECT * FROM [', item().schema_name, '].[', item().table_name, '] WHERE TRY_CAST([', item().delta_column, '] AS DATETIME) > CAST(''', formatDateTime(item().last_loaded_value, 'yyyy-MM-dd HH:mm:ss'), ''' AS DATETIME)'))",
+                                        "type": "Expression"
+                                    },
+                                    "queryTimeout": "02:00:00",
+                                    "partitionOption": "None"
+                                },
+                                "sink": {
+                                    "type": "DelimitedTextSink",
+                                    "storeSettings": {
+                                        "type": "AzureBlobFSWriteSettings",
+                                        "copyBehavior": {
+                                            "value": "@concat('bronze/', item().folder_name, '/', variables('folderPath'))",
+                                            "type": "Expression"
+                                        }
+                                    },
+                                    "formatSettings": {
+                                        "type": "DelimitedTextWriteSettings",
+                                        "quoteAllText": true,
+                                        "fileExtension": ".txt"
+                                    }
+                                },
+                                "enableStaging": false,
+                                "translator": {
+                                    "type": "TabularTranslator",
+                                    "typeConversion": true,
+                                    "typeConversionSettings": {
+                                        "allowDataTruncation": true,
+                                        "treatBooleanAsNumber": false
+                                    }
+                                }
+                            },
+                            "inputs": [
+                                {
+                                    "referenceName": "DS_SQLServer_GeneralHospital",
+                                    "type": "DatasetReference"
+                                }
+                            ],
+                            "outputs": [
+                                {
+                                    "referenceName": "DS_ADLS_Bronze",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "folder_name": "@item().folder_name",
+                                        "file_name": {
+                                            "value": "@concat(item().table_name, '.csv')",
+                                            "type": "Expression"
+                                        },
+                                        "folder_path": {
+                                            "value": "@variables('folderPath')",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "name": "SP_Update_Watermark",
+                            "type": "SqlServerStoredProcedure",
+                            "dependsOn": [
+                                {
+                                    "activity": "Copy_SQL_To_ADLS",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "storedProcedureName": "[dbo].[sp_update_watermark]",
+                                "storedProcedureParameters": {
+                                    "table_name": {
+                                        "value": {
+                                            "value": "@item().table_name",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    },
+                                    "last_loaded_value": {
+                                        "value": {
+                                            "value": "@utcNow()",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Datetime"
+                                    }
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "LS_Sql_GeneralHospital",
+                                "type": "LinkedServiceReference"
+                            }
+                        },
+                        {
+                            "name": "SP_Audit_Log",
+                            "type": "SqlServerStoredProcedure",
+                            "dependsOn": [
+                                {
+                                    "activity": "SP_Update_Watermark",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "storedProcedureName": "[dbo].[sp_insert_audit]",
+                                "storedProcedureParameters": {
+                                    "table_name": {
+                                        "value": {
+                                            "value": "@item().table_name",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    },
+                                    "schema_name": {
+                                        "value": {
+                                            "value": "@item().schema_name",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    },
+                                    "folder_name": {
+                                        "value": {
+                                            "value": "@item().folder_name",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    },
+                                    "pipeline_run_id": {
+                                        "value": {
+                                            "value": "@pipeline().RunId",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    },
+                                    "rows_copied": {
+                                        "value": {
+                                            "value": "@activity('Copy_SQL_To_ADLS').output.rowsCopied",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Int32"
+                                    },
+                                    "start_time": {
+                                        "value": {
+                                            "value": "@utcNow()",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Datetime"
+                                    },
+                                    "end_time": {
+                                        "value": {
+                                            "value": "@utcNow()",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Datetime"
+                                    },
+                                    "status": {
+                                        "value": "Success",
+                                        "type": "String"
+                                    },
+                                    "error_message": {
+                                        "value": "NA",
+                                        "type": "String"
+                                    }
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "LS_Sql_GeneralHospital",
+                                "type": "LinkedServiceReference"
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "DBR_Validation",
+                "type": "DatabricksNotebook",
+                "dependsOn": [
+                    {
+                        "activity": "ForEach_Tables",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "notebookPath": {
+                        "value": "/Workspace/Users/shreyparmar.projects@outlook.com/02_validation",
+                        "type": "Expression"
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "LS_Databricks_GeneralHospital",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "DBR_Silver_Transformation",
+                "type": "DatabricksNotebook",
+                "dependsOn": [
+                    {
+                        "activity": "DBR_Validation",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "notebookPath": {
+                        "value": "/Workspace/Users/shreyparmar.projects@outlook.com/03_silver_transformation",
+                        "type": "Expression"
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "LS_Databricks_GeneralHospital",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "DBR_Gold_SCD_Type1",
+                "type": "DatabricksNotebook",
+                "dependsOn": [
+                    {
+                        "activity": "DBR_Silver_Transformation",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "notebookPath": {
+                        "value": "/Workspace/Users/shreyparmar.projects@outlook.com/04_Gold_SCD_Type1",
+                        "type": "Expression"
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "LS_Databricks_GeneralHospital",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "DBR_Manual_Sales_Analysis",
+                "type": "DatabricksNotebook",
+                "dependsOn": [
+                    {
+                        "activity": "DBR_Gold_SCD_Type1",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "notebookPath": {
+                        "value": "/Workspace/Users/shreyparmar.projects@outlook.com/05_manual_sales_analysis",
+                        "type": "Expression"
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "LS_Databricks_GeneralHospital",
+                    "type": "LinkedServiceReference"
+                }
+            }
+        ],
+        "variables": {
+            "folderPath": {
+                "type": "String"
+            }
+        },
+        "annotations": [],
+        "lastPublishTime": "2026-06-21T23:52:36Z"
+    },
+    "type": "Microsoft.DataFactory/factories/pipelines"
+}

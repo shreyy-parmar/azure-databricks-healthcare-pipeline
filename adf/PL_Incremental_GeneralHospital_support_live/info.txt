@@ -1,0 +1,6 @@
+selected resource name:		PL_Incremental_GeneralHospital
+selected resource type:		pipeline
+factory name:			adf-general-hospital
+factory location:		eastus2
+subscription id:		b339dae0-e26f-4157-9dbc-3f65ea0ea720
+time of download (UTC):		Mon, 22 Jun 2026 11:44:08 GMT

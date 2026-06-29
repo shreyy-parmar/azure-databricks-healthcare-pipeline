@@ -1,0 +1,29 @@
+{
+    "name": "LS_Sql_GeneralHospital",
+    "type": "Microsoft.DataFactory/factories/linkedservices",
+    "properties": {
+        "annotations": [],
+        "type": "SqlServer",
+        "typeProperties": {
+            "server": "localhost",
+            "database": "GeneralHospital",
+            "encrypt": "mandatory",
+            "trustServerCertificate": true,
+            "authenticationType": "Windows",
+            "userName": "sqladmin",
+            "password": {
+                "type": "AzureKeyVaultSecret",
+                "store": {
+                    "referenceName": "LS_KV_GeneralHospital",
+                    "type": "LinkedServiceReference"
+                },
+                "secretName": "sqldb-password",
+                "secretVersion": "e042530513834b31aed4194831ec955e"
+            }
+        },
+        "connectVia": {
+            "referenceName": "SHIR-GeneralHospital",
+            "type": "IntegrationRuntimeReference"
+        }
+    }
+}
